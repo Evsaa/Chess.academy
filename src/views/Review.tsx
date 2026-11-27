@@ -49,6 +49,12 @@ export function Review({ progress, initial, onOpenOpening }: Props) {
   const cancelRef = useRef({ cancelled: false })
   const user = progress.progress.chesscomUser
 
+  // при смене экрана (выбор → анализ → результат) возвращаемся к началу страницы, иначе она «съезжает» вниз
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    document.querySelector('.main')?.scrollTo?.(0, 0)
+  }, [phase])
+
   useEffect(() => {
     return () => {
       cancelRef.current.cancelled = true
@@ -268,7 +274,13 @@ function ReviewResult({
   }, [cur, go, moves.length])
 
   useEffect(() => {
-    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
+    // прокручиваем только список ходов, а не всю страницу
+    const box = listRef.current
+    const el = box?.querySelector<HTMLElement>('[data-active="true"]')
+    if (!box || !el) return
+    const top = el.offsetTop - box.offsetTop
+    if (top < box.scrollTop) box.scrollTop = top - 8
+    else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + el.offsetHeight - box.clientHeight + 8
   }, [cur])
 
   const squareStyles = useMemo(() => {

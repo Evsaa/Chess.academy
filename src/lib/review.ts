@@ -226,23 +226,22 @@ export async function reviewGame(pgn: string, engine: Engine, opts: ReviewOption
   const opening = matchOpening(sans)
   const bookPlies = opening?.plies ?? 0
 
-  const out: ReviewMove[] = []
-  for (let i = 0; i < n; i++) {
+  const topCp = (fen: string, ls: EngineLine[]) => (new Chess(fen).isCheckmate() ? -1500 : ls[0] ? lineCp(ls[0]) : 0)
+
+  const build = (i: number, before: EngineLine[], after: EngineLine[], prev: ReviewMove | undefined): ReviewMove => {
     const m = moves[i]
     const mover = m.color
     const uci = m.from + m.to + (m.promotion ?? '')
-    const before = lines[i]
-    const after = lines[i + 1]
     const best = before[0]
     const second = before[1]
     const bestUci = best?.pv[0] ?? null
-    const cpBest = cpTop(i)
+    const cpBest = topCp(fens[i], before)
 
     // оценка сыгранного хода: если он совпал с линией MultiPV, берём её, иначе оценку следующей позиции
     let cpPlayed: number
     const matchLine = before.find((l) => l.pv[0] === uci)
     if (matchLine) cpPlayed = lineCp(matchLine)
-    else cpPlayed = -cpTop(i + 1)
+    else cpPlayed = -topCp(fens[i + 1], after)
     if (new Chess(fens[i + 1]).isCheckmate()) cpPlayed = 1500
 
     const winBefore = winPercent(cpBest)
@@ -253,7 +252,7 @@ export async function reviewGame(pgn: string, engine: Engine, opts: ReviewOption
     const secondGap = second ? winPercent(cpBest) - winPercent(lineCp(second)) : 0
     const mate = best?.score.mate !== undefined && best.score.mate > 0 ? best.score.mate : null
 
-    // ---- сильнейший ответ соперника
+    // сильнейший ответ соперника
     const replyUci = after[0]?.pv[0] ?? null
     const replySan = replyUci ? uciToSan(fens[i + 1], replyUci) : null
     let replyWinsMaterial = false
@@ -263,7 +262,7 @@ export async function reviewGame(pgn: string, engine: Engine, opts: ReviewOption
       if (uciToMove(sim, replyUci)) replyWinsMaterial = material(sim, mover) <= mb - 2
     }
 
-    // ---- категория
+    // категория
     let cls: MoveClass
     if (isBest) cls = 'best'
     else if (loss <= 2) cls = 'excellent'
@@ -272,14 +271,13 @@ export async function reviewGame(pgn: string, engine: Engine, opts: ReviewOption
     else if (loss <= 20) cls = 'mistake'
     else cls = 'blunder'
 
-    const prev = out[i - 1]
     const isRecapture = !!prev && !!m.captured && prev.to === m.to
     if ((cls === 'best' || cls === 'excellent') && isBest && secondGap >= 12 && winBefore < 92 && !isRecapture) {
       cls = 'great'
     }
     if ((cls === 'best' || cls === 'excellent' || cls === 'great') && loss <= 2 && isSacrifice(fens[i], uci, after[0]?.pv ?? [], mover)) {
       const stillOk = winAfter >= 45
-      const notTrivial = winBefore <= 92 || mate !== null
+      const notTrivial = winBefore <= 96 || mate !== null
       if (stillOk && notTrivial) cls = 'brilliant'
     }
     if ((cls === 'inaccuracy' || cls === 'mistake') && prev && (prev.cls === 'mistake' || prev.cls === 'blunder') && winBefore >= 60) {
@@ -287,8 +285,7 @@ export async function reviewGame(pgn: string, engine: Engine, opts: ReviewOption
     }
     if (i < bookPlies && loss <= 10) cls = 'book'
 
-    const bestSan = bestUci ? uciToSan(fens[i], bestUci) : null
-    out.push({
+    const mv: ReviewMove = {
       ply: i + 1,
       color: mover,
       san: m.san,
@@ -302,14 +299,36 @@ export async function reviewGame(pgn: string, engine: Engine, opts: ReviewOption
       winAfter,
       loss,
       cpLoss,
-      bestSan,
+      bestSan: bestUci ? uciToSan(fens[i], bestUci) : null,
       bestUci,
       replySan,
       replyWinsMaterial,
       mateIn: mate,
       comment: '',
-    })
-    out[i].comment = buildComment(out[i], opening?.name ?? null)
+    }
+    mv.comment = buildComment(mv, opening?.name ?? null)
+    return mv
+  }
+
+  const out: ReviewMove[] = []
+  for (let i = 0; i < n; i++) out.push(build(i, lines[i], lines[i + 1], out[i - 1]))
+
+  // Второй проход: жертвы на малой глубине часто выглядят как ошибки. Проверяем такие ходы глубже.
+  const deep = Math.min(depth + 4, 18)
+  for (let i = 0; i < n; i++) {
+    if (opts.signal?.cancelled) throw new Error('cancelled')
+    const cur = out[i]
+    if (cur.cls === 'brilliant' || cur.cls === 'book' || cur.loss > 25) continue
+    if (!looksLikeSacrifice(fens[i], cur.uci, lines[i + 1][0]?.pv ?? [], cur.color)) continue
+    const before2 = await engine.analyse(fens[i], { depth: deep, multipv: 2 })
+    const after2 = new Chess(fens[i + 1]).isGameOver()
+      ? lines[i + 1]
+      : await engine.analyse(fens[i + 1], { depth: deep, multipv: 1 })
+    const upd = build(i, before2, after2, out[i - 1])
+    if (upd.cls === 'brilliant' || upd.loss < cur.loss - 2) {
+      out[i] = upd
+      if (i + 1 < n) out[i + 1] = build(i + 1, lines[i + 1], lines[i + 2], out[i])
+    }
   }
 
   return {
@@ -330,13 +349,22 @@ function isSacrifice(fenBefore: string, uci: string, replyPv: string[], mover: '
   if (!uciToMove(sim, uci)) return false
   if (sim.isCheckmate()) return false // сам мат — не жертва
   let worst = 0
-  for (const u of replyPv.slice(0, 4)) {
+  for (const u of replyPv.slice(0, 6)) {
     if (!uciToMove(sim, u)) break
     worst = Math.min(worst, material(sim, mover) - start)
   }
   const final = material(sim, mover) - start
   // фигура должна остаться «отданной» к концу короткой линии (или привести к мату), а не вернуться разменом
   return worst <= -2 && (final <= -2 || sim.isCheckmate())
+}
+
+/** Грубая проверка «возможно, это жертва»: сразу после хода соперник по лучшей линии берёт материал. */
+function looksLikeSacrifice(fenBefore: string, uci: string, replyPv: string[], mover: 'w' | 'b'): boolean {
+  const sim = new Chess(fenBefore)
+  const start = material(sim, mover)
+  if (!uciToMove(sim, uci) || sim.isGameOver()) return false
+  if (replyPv[0] && uciToMove(sim, replyPv[0])) return material(sim, mover) - start <= -2
+  return false
 }
 
 function sideStats(moves: ReviewMove[], color: 'w' | 'b'): SideStats {
