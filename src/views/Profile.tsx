@@ -7,6 +7,7 @@ import type { ProgressApi } from '../lib/storage'
 interface Props {
   progress: ProgressApi
   onOpenLesson: (id: string) => void
+  onReview: (pgn: string, color: 'white' | 'black') => void
 }
 
 // Связываем названия с chess.com с нашими уроками
@@ -28,7 +29,7 @@ function lessonFor(name: string): string | null {
   return LESSON_KEYWORDS.find((k) => k.words.some((w) => n.includes(w)))?.id ?? null
 }
 
-export function Profile({ progress, onOpenLesson }: Props) {
+export function Profile({ progress, onOpenLesson, onReview }: Props) {
   const [input, setInput] = useState(progress.progress.chesscomUser)
   const [player, setPlayer] = useState<PlayerSummary | null>(null)
   const [games, setGames] = useState<GameSummary[]>([])
@@ -167,7 +168,7 @@ export function Profile({ progress, onOpenLesson }: Props) {
           <div className="card">
             <table className="table">
               <thead>
-                <tr><th>Итог</th><th>Соперник</th><th>Дебют</th><th>Контроль</th><th /></tr>
+                <tr><th>Итог</th><th>Соперник</th><th>Дебют</th><th>Контроль</th><th /><th /></tr>
               </thead>
               <tbody>
                 {games.slice(0, 15).map((g) => (
@@ -179,6 +180,7 @@ export function Profile({ progress, onOpenLesson }: Props) {
                     <td>{g.opening}</td>
                     <td>{g.timeClass}</td>
                     <td><a href={g.url} target="_blank" rel="noreferrer" style={{ color: 'var(--blue)' }}>Открыть</a></td>
+                    <td><button className="btn sm blue" onClick={() => onReview(g.pgn, g.color)}>Разбор</button></td>
                   </tr>
                 ))}
               </tbody>

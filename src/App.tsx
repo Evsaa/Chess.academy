@@ -9,6 +9,7 @@ import { Duel } from './views/Duel'
 import { Profile } from './views/Profile'
 import { Tactics } from './views/Tactics'
 import { TacticLesson } from './views/TacticLesson'
+import { Review } from './views/Review'
 import { getTactic } from './data/tactics'
 import { getEndgame } from './data/endgames'
 
@@ -21,6 +22,7 @@ export type Route =
   | { name: 'tactic'; id: string }
   | { name: 'endgames' }
   | { name: 'endgame'; id: string }
+  | { name: 'review'; initial?: { pgn: string; color?: 'white' | 'black' } }
   | { name: 'duel' }
   | { name: 'profile' }
 
@@ -29,6 +31,7 @@ const NAV: { name: Route['name']; label: string; ico: string }[] = [
   { name: 'openings', label: 'Дебюты', ico: '🎓' },
   { name: 'tactics', label: 'Тактика', ico: '🧩' },
   { name: 'endgames', label: 'Эндшпиль', ico: '♟️' },
+  { name: 'review', label: 'Разбор', ico: '🔍' },
   { name: 'duel', label: 'Дуэль', ico: '⚔️' },
   { name: 'profile', label: 'Профиль', ico: '👤' },
 ]
@@ -108,9 +111,21 @@ export default function App() {
             onExit={() => setRoute({ name: 'endgames' })}
           />
         )}
+        {route.name === 'review' && (
+          <Review
+            key={route.initial?.pgn ?? 'free'}
+            progress={progress}
+            initial={route.initial ?? null}
+            onOpenOpening={(id) => setRoute({ name: 'opening', id })}
+          />
+        )}
         {route.name === 'duel' && <Duel progress={progress} onExit={() => setRoute({ name: 'home' })} />}
         {route.name === 'profile' && (
-          <Profile progress={progress} onOpenLesson={(id) => setRoute({ name: 'opening', id })} />
+          <Profile
+            progress={progress}
+            onOpenLesson={(id) => setRoute({ name: 'opening', id })}
+            onReview={(pgn, color) => setRoute({ name: 'review', initial: { pgn, color } })}
+          />
         )}
       </main>
     </div>

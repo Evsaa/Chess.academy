@@ -196,3 +196,22 @@ button { font-family: inherit; }
 .stat-row span:last-child { color: var(--muted, #8b97a8); white-space: nowrap; }
 .meter > div.gold { background: #ffc83d; }
 @media (max-width: 860px) { .stats { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- разбор партии ---------- */
+.eval-bar { width: 22px; flex: none; position: relative; background: #1a222c; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 3px var(--panel-2); }
+.eval-fill { position: absolute; left: 0; right: 0; background: #e8edf3; transition: height .25s; }
+.eval-graph { display: block; width: 100%; margin-top: 18px; border-radius: 12px; cursor: pointer; touch-action: none; box-shadow: 0 0 0 3px var(--panel-2); }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 99px; color: #0b1016; font-weight: 900; font-size: 13px; line-height: 1; }
+.badge.small { min-width: 20px; height: 20px; font-size: 11px; vertical-align: middle; }
+.review-moves { max-height: 340px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.review-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: center; }
+.review-no { color: var(--muted); font-weight: 800; font-size: 13px; }
+.review-move { background: none; border: 2px solid transparent; border-radius: 10px; padding: 5px 8px; color: var(--text); font: inherit; font-weight: 800; text-align: left; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.review-move:hover { background: var(--panel-2); }
+.review-move.active { background: rgba(74,168,255,.16); border-color: var(--blue); }
+.summary-grid { display: grid; grid-template-columns: minmax(150px, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+.summary-grid > * { min-width: 0; }
+.summary-grid .row span { white-space: nowrap; }
+.summary-head { font-weight: 800; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+.summary-grid .big { font-family: var(--font-display); font-size: 17px; white-space: nowrap; }
+.chip.moment { border: 2px solid; background: var(--panel); cursor: pointer; font: inherit; font-size: 13px; font-weight: 800; color: var(--text); }
